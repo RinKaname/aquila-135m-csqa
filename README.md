@@ -27,10 +27,10 @@ This is the model card of a 🤗 transformers model that has been pushed on the 
 - **Developed by:** Chakrabhuana Vishnu Deva
 - **Funded by [optional]:** [More Information Needed]
 - **Shared by [optional]:** [More Information Needed]
-- **Model type:** [More Information Needed]
-- **Language(s) (NLP):** [More Information Needed]
+- **Model type:** Causal Language Model
+- **Language(s) (NLP):** English
 - **License:** Apache 2.0
-- **Finetuned from model [optional]:** [More Information Needed]
+- **Finetuned from model [optional]:** BAAI/Aquila-135M-Instruct
 
 ### Model Sources [optional]
 
@@ -48,7 +48,7 @@ This is the model card of a 🤗 transformers model that has been pushed on the 
 
 <!-- This section is for the model use without fine-tuning or plugging into a larger ecosystem/app. -->
 
-[More Information Needed]
+The model is designed to answer multiple-choice questions. It is fine-tuned on the `tau/commonsense_qa` dataset.
 
 ### Downstream Use [optional]
 
@@ -78,7 +78,41 @@ Users (both direct and downstream) should be made aware of the risks, biases and
 
 Use the code below to get started with the model.
 
-[More Information Needed]
+```python
+import torch
+from transformers import AutoTokenizer, AutoModelForCausalLM
+
+model_id = "RinKana/aquila-135m-csqa" # Note: replace with your exact repo ID if different
+
+tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
+model = AutoModelForCausalLM.from_pretrained(model_id, trust_remote_code=True, device_map="auto")
+
+question = "What is the capital of France?"
+options = "A. London\nB. Paris\nC. Berlin\nD. Madrid\nE. Rome"
+
+user_prompt = (
+    "Answer the following multiple-choice question.\n\n"
+    f"Question: {question}\n"
+    f"Options:\n{options}\n\n"
+    "Answer with ONLY the letter (A, B, C, D, or E)."
+)
+
+messages = [{"role": "user", "content": user_prompt}]
+prompt = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
+
+with torch.no_grad():
+    outputs = model.generate(
+        **inputs,
+        max_new_tokens=5,
+        temperature=0.0,
+        do_sample=False,
+    )
+
+input_length = inputs["input_ids"].shape[1]
+response = tokenizer.decode(outputs[0][input_length:], skip_special_tokens=True).strip()
+print(f"Predicted Answer: {response}")
+```
 
 ## Training Details
 
@@ -86,7 +120,7 @@ Use the code below to get started with the model.
 
 <!-- This should link to a Dataset Card, perhaps with a short stub of information on what the training data is all about as well as documentation related to data pre-processing or additional filtering. -->
 
-[More Information Needed]
+The model was trained on the [tau/commonsense_qa](https://huggingface.co/datasets/tau/commonsense_qa) dataset.
 
 ### Training Procedure
 
@@ -99,7 +133,14 @@ Use the code below to get started with the model.
 
 #### Training Hyperparameters
 
-- **Training regime:** [More Information Needed] <!--fp32, fp16 mixed precision, bf16 mixed precision, bf16 non-mixed precision, fp16 non-mixed precision, fp8 mixed precision -->
+The model was trained with the following hyperparameters:
+- **max_length:** 256
+- **per_device_train_batch_size:** 16
+- **per_device_eval_batch_size:** 16
+- **gradient_accumulation_steps:** 2
+- **num_train_epochs:** 3
+- **learning_rate:** 2e-5
+- **Training regime:** bf16 mixed precision <!--fp32, fp16 mixed precision, bf16 mixed precision, bf16 non-mixed precision, fp16 non-mixed precision, fp8 mixed precision -->
 
 #### Speeds, Sizes, Times [optional]
 
@@ -133,7 +174,11 @@ Use the code below to get started with the model.
 
 ### Results
 
-[More Information Needed]
+| Epoch | Training Loss | Validation Loss | Entropy | Num Tokens | Mean Token Accuracy |
+|---|---|---|---|---|---|
+| 1 | 1.164672 | 1.156044 | 1.286664 | 864431.000000 | 0.786455 |
+| 2 | 1.125324 | 1.123461 | 1.223981 | 1728862.000000 | 0.798904 |
+| 3 | 1.110953 | 1.120729 | 1.214477 | 2593293.000000 | 0.798789 |
 
 #### Summary
 
