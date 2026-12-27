@@ -80,11 +80,57 @@ Use the code below to get started with the model.
 
 ```python
 import torch
-from transformers import AutoTokenizer, AutoModelForCausalLM
+from transformers import AutoTokenizer, AutoModelForCausalLM, PreTrainedTokenizer
 
 model_id = "RinKana/aquila-135m-csqa" # Note: replace with your exact repo ID if different
 
+# --- BUG FIX 1: Vocab Size Check ---
+original_update = PreTrainedTokenizer._update_total_vocab_size
+PreTrainedTokenizer._update_total_vocab_size = lambda self: None
+
 tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True)
+
+PreTrainedTokenizer._update_total_vocab_size = original_update
+if hasattr(tokenizer, "mergeable_ranks"):
+     tokenizer._update_total_vocab_size()
+# -----------------------------------
+
+if tokenizer.pad_token is None:
+    tokenizer.pad_token = tokenizer.eos_token
+
+# --- BUG FIX 2: TRL Vocabulary Validation ---
+original_get_vocab = tokenizer.get_vocab
+
+def patched_get_vocab():
+    try:
+        vocab = original_get_vocab().copy()
+    except AttributeError:
+        vocab = {}
+
+    if tokenizer.pad_token and tokenizer.pad_token not in vocab:
+        vocab[tokenizer.pad_token] = tokenizer.pad_token_id
+    return vocab
+
+tokenizer.get_vocab = patched_get_vocab
+# --------------------------------------------
+
+# --- BUG FIX 3: Prevent token_type_ids NoneType crash ---
+tokenizer.model_input_names = ["input_ids", "attention_mask"]
+# --------------------------------------------------------
+
+# --- BUG FIX 4: Prevent tokenizer from emitting broken token_type_ids ---
+original_call = tokenizer.__call__
+
+def patched_call(*args, **kwargs):
+    kwargs["return_token_type_ids"] = False
+    result = original_call(*args, **kwargs)
+    if isinstance(result, dict) and "token_type_ids" in result:
+        result = {k: v for k, v in result.items() if k != "token_type_ids"}
+    return result
+
+tokenizer.__call__ = patched_call
+# -----------------------------------------------------------------------
+
 model = AutoModelForCausalLM.from_pretrained(model_id, trust_remote_code=True, device_map="auto")
 
 question = "What is the capital of France?"
